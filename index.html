@@ -1,0 +1,368 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  User, Clock, Calendar, FileText, LogOut, CheckCircle, 
+  Users, Wallet, Menu, X, Plus, Bell, Search, TrendingUp, 
+  Award, BookOpen, Download, Filter, MoreVertical, Briefcase, 
+  ShieldCheck, Sparkles, Loader2, BrainCircuit, XCircle, SearchIcon,
+  IndianRupee, CreditCard, Receipt
+} from 'lucide-react';
+
+// --- Shared Components ---
+const Card = ({ children, className = "" }) => (
+  <div className={`bg-white rounded-xl shadow-sm border border-slate-200 ${className}`}>
+    {children}
+  </div>
+);
+
+const Badge = ({ children, variant = "default" }) => {
+  const styles = {
+    default: "bg-slate-100 text-slate-700",
+    success: "bg-emerald-100 text-emerald-700",
+    warning: "bg-amber-100 text-amber-700",
+    danger: "bg-rose-100 text-rose-700",
+    info: "bg-blue-100 text-blue-700",
+  };
+  return (
+    <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${styles[variant]}`}>
+      {children}
+    </span>
+  );
+};
+
+// --- Gemini API Integration ---
+const apiKey = ""; 
+
+const callGemini = async (prompt, signal) => {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+  
+  const payload = {
+    contents: [{ parts: [{ text: prompt }] }],
+    systemInstruction: { 
+      parts: [{ text: "You are an expert HR AI consultant for DayFlow HRMS. Provide concise, professional, and actionable advice. Use markdown formatting." }] 
+    }
+  };
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal 
+    });
+    
+    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+    const result = await response.json();
+    return result.candidates?.[0]?.content?.parts?.[0]?.text;
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      throw new Error('Request cancelled by user');
+    }
+    throw error;
+  }
+};
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [view, setView] = useState('login');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  
+  // --- Mock Data with Indian Localization ---
+  const [employees] = useState([
+    { id: 'DF-101', name: 'Arjun Sharma', email: 'arjun.sharma@dayflow.in', dept: 'Engineering', role: 'SDE-II', status: 'Active' },
+    { id: 'DF-102', name: 'Priya Patel', email: 'priya.patel@dayflow.in', dept: 'Human Resources', role: 'HR Manager', status: 'Active' },
+    { id: 'DF-103', name: 'Rajesh Iyer', email: 'rajesh.iyer@dayflow.in', dept: 'Finance', role: 'Accountant', status: 'On Leave' },
+    { id: 'DF-104', name: 'Ananya Reddy', email: 'ananya.reddy@dayflow.in', dept: 'Engineering', role: 'Product Manager', status: 'Active' },
+    { id: 'DF-105', name: 'Vikram Malhotra', email: 'vikram.m@dayflow.in', dept: 'Operations', role: 'Operations Lead', status: 'Active' }
+  ]);
+
+  const [leaveRequests] = useState([
+    { id: 1, name: 'Arjun Sharma', type: 'Privilege Leave', duration: '3 Days', status: 'Approved', date: 'Jan 12, 2026' },
+    { id: 2, name: 'Rajesh Iyer', type: 'Sick Leave', duration: '2 Days', status: 'Pending', date: 'Jan 05, 2026' },
+    { id: 3, name: 'Ananya Reddy', type: 'Maternity Leave', duration: '90 Days', status: 'Approved', date: 'Dec 15, 2025' }
+  ]);
+
+  const [payrollData] = useState([
+    { id: 1, name: 'Arjun Sharma', base: '₹85,000', tax: '₹12,400', net: '₹72,600', status: 'Paid', date: 'Dec 31, 2025' },
+    { id: 2, name: 'Priya Patel', base: '₹72,000', tax: '₹8,200', net: '₹63,800', status: 'Paid', date: 'Dec 31, 2025' },
+    { id: 3, name: 'Ananya Reddy', base: '₹95,000', tax: '₹15,000', net: '₹80,000', status: 'Processing', date: 'Jan 31, 2026' }
+  ]);
+
+  const [aiInsight, setAiInsight] = useState("");
+  const [isGenerating, setIsGenerating] = useState(false);
+  const abortControllerRef = useRef(null);
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+    const role = e.target.role.value;
+    const userData = { 
+      id: 'mock_id', 
+      name: role === 'HR' ? 'Priya Patel' : 'Arjun Sharma', 
+      role,
+      dept: role === 'HR' ? 'Human Resources' : 'Engineering',
+      email: e.target.email.value
+    };
+    setUser(userData);
+    setView('dashboard');
+  };
+
+  const generateGrowthPlan = async () => {
+    abortControllerRef.current = new AbortController();
+    setIsGenerating(true);
+    setAiInsight("");
+
+    try {
+      const prompt = `Generate a career growth plan for an Indian software engineer named ${user.name} specializing in React and Node.js. Suggest certifications like AWS or Google Cloud relevant to the Indian IT market. Keep it concise.`;
+      const result = await callGemini(prompt, abortControllerRef.current.signal);
+      setAiInsight(result);
+    } catch (err) {
+      setAiInsight(err.message === 'Request cancelled by user' ? "Generation halted." : "Error fetching insights.");
+    } finally {
+      setIsGenerating(false);
+      abortControllerRef.current = null;
+    }
+  };
+
+  const cancelGeneration = () => {
+    if (abortControllerRef.current) abortControllerRef.current.abort();
+  };
+
+  const NavItem = ({ icon, label, active, onClick }) => (
+    <button 
+      onClick={onClick}
+      className={`flex items-center gap-3 w-full p-3 rounded-lg transition-all text-sm font-medium ${
+        active ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/40' : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+      }`}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
+  );
+
+  if (view === 'login') return (
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+      <Card className="max-w-md w-full p-10 border-none shadow-2xl shadow-indigo-100">
+        <div className="text-center mb-8">
+          <div className="bg-indigo-600 w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-4">
+            <Briefcase className="text-white" size={28} />
+          </div>
+          <h1 className="text-2xl font-black text-slate-900 tracking-tight">DayFlow India</h1>
+        </div>
+        <form onSubmit={handleLogin} className="space-y-5">
+          <input name="email" type="email" placeholder="Work Email" required className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" defaultValue="admin@dayflow.in" />
+          <select name="role" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 bg-white">
+            <option value="HR">HR Administrator</option>
+            <option value="Employee">Employee</option>
+          </select>
+          <button type="submit" className="w-full bg-indigo-600 text-white py-3.5 rounded-xl font-bold">Authorize Access</button>
+        </form>
+      </Card>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex">
+      {/* Navigation Sidebar */}
+      <aside className={`fixed lg:static z-50 h-full w-72 bg-slate-900 transition-transform duration-300 transform ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
+        <div className="p-8 border-b border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center text-white"><Briefcase size={20} /></div>
+            <span className="font-black text-xl text-white uppercase tracking-tighter">DayFlow</span>
+          </div>
+          <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-slate-400 hover:text-white"><X size={20}/></button>
+        </div>
+        <nav className="p-6 space-y-1">
+          <NavItem icon={<TrendingUp size={18}/>} label="Dashboard" active={view === 'dashboard'} onClick={() => setView('dashboard')} />
+          {user.role === 'HR' && <NavItem icon={<Users size={18}/>} label="Workforce" active={view === 'employees'} onClick={() => setView('employees')} />}
+          <NavItem icon={<Calendar size={18}/>} label="Leaves" active={view === 'leave'} onClick={() => setView('leave')} />
+          <NavItem icon={<IndianRupee size={18}/>} label="Payroll" active={view === 'payroll'} onClick={() => setView('payroll')} />
+          <NavItem icon={<Award size={18}/>} label="Performance" active={view === 'performance'} onClick={() => setView('performance')} />
+          <div className="pt-10">
+            <NavItem icon={<LogOut size={18}/>} label="Sign Out" onClick={() => setView('login')} />
+          </div>
+        </nav>
+      </aside>
+
+      {/* Main Container */}
+      <main className="flex-1 flex flex-col h-screen overflow-hidden">
+        {/* Top Header */}
+        <header className="h-20 bg-white border-b border-slate-100 flex items-center justify-between px-6 lg:px-10">
+          <div className="flex items-center gap-4">
+            <button onClick={() => setSidebarOpen(true)} className={`${sidebarOpen ? 'hidden' : 'block'} p-2 text-slate-600 hover:bg-slate-50 rounded-lg`}><Menu/></button>
+            <div className="relative hidden md:block">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+              <input type="text" placeholder="Search employees..." className="pl-10 pr-4 py-2 bg-slate-50 border-none rounded-xl text-xs focus:ring-2 focus:ring-indigo-500 w-64 transition-all" />
+            </div>
+          </div>
+          <div className="flex items-center gap-6">
+            <button className="relative p-2 text-slate-400 hover:text-indigo-600 transition-colors">
+              <Bell size={20} />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full border-2 border-white"></span>
+            </button>
+            <div className="flex items-center gap-4 pl-4 border-l border-slate-100">
+              <div className="text-right hidden sm:block">
+                <p className="text-xs font-black text-slate-900 uppercase tracking-tight">{user.name}</p>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{user.role}</p>
+              </div>
+              <div className="w-11 h-11 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-600 font-black border border-indigo-100 shadow-sm">
+                {user.name.charAt(0)}
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* Dynamic Content Area */}
+        <div className="flex-1 overflow-y-auto p-6 lg:p-10 bg-slate-50/50">
+          
+          {view === 'dashboard' && (
+            <div className="space-y-8">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-2xl font-black text-slate-900 tracking-tight uppercase">Namaste, {user.name.split(' ')[0]}</h2>
+                  <p className="text-sm text-slate-500">Here's what's happening in your department today.</p>
+                </div>
+                <button className="bg-indigo-600 text-white px-6 py-3 rounded-xl text-xs font-bold shadow-lg shadow-indigo-200 hover:bg-indigo-700 transition-all flex items-center justify-center gap-2">
+                  <Plus size={16}/> Create Report
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                {[
+                  { label: 'Workforce', value: employees.length, icon: <Users className="text-indigo-500" size={20}/> },
+                  { label: 'Pending Leaves', value: '02', icon: <Calendar className="text-amber-500" size={20}/> },
+                  { label: 'Monthly Payroll', value: '₹12.4L', icon: <IndianRupee className="text-emerald-500" size={20}/> },
+                  { label: 'Staff Rating', value: '4.7', icon: <Award className="text-blue-500" size={20}/> }
+                ].map((item, i) => (
+                  <Card key={i} className="p-6 border-none shadow-sm hover:shadow-md transition-shadow">
+                    <div className="p-3 bg-slate-50 w-fit rounded-xl mb-4">{item.icon}</div>
+                    <p className="text-slate-400 text-[10px] uppercase font-black tracking-widest">{item.label}</p>
+                    <h3 className="text-2xl font-black mt-1 text-slate-900">{item.value}</h3>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {view === 'employees' && (
+            <Card className="border-none shadow-sm overflow-hidden">
+              <div className="p-6 border-b border-slate-50 flex justify-between items-center">
+                <h3 className="font-black text-slate-900 text-xs uppercase tracking-widest">Workforce Directory</h3>
+                <button className="text-indigo-600 text-xs font-bold hover:underline">Download CSV</button>
+              </div>
+              <table className="w-full text-left">
+                <thead className="bg-slate-50 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                  <tr>
+                    <th className="px-8 py-4">Employee</th>
+                    <th className="px-8 py-4">Dept / Role</th>
+                    <th className="px-8 py-4">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-50">
+                  {employees.map(emp => (
+                    <tr key={emp.id} className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-8 py-5">
+                        <div className="font-bold text-slate-900 text-sm">{emp.name}</div>
+                        <div className="text-[10px] text-slate-400">{emp.id} • {emp.email}</div>
+                      </td>
+                      <td className="px-8 py-5">
+                        <div className="text-xs font-bold text-slate-600 uppercase tracking-tighter">{emp.dept}</div>
+                        <div className="text-[10px] text-slate-400">{emp.role}</div>
+                      </td>
+                      <td className="px-8 py-5">
+                        <Badge variant={emp.status === 'Active' ? 'success' : 'warning'}>{emp.status}</Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+
+          {view === 'leave' && (
+            <div className="space-y-6">
+              <h2 className="text-xl font-black text-slate-900 uppercase">Leave Management</h2>
+              <div className="grid gap-4">
+                {leaveRequests.map(req => (
+                  <Card key={req.id} className="p-6 flex items-center justify-between border-none shadow-sm">
+                    <div className="flex items-center gap-5">
+                      <div className="w-12 h-12 rounded-2xl bg-slate-50 flex items-center justify-center text-slate-400"><Calendar size={20}/></div>
+                      <div>
+                        <h4 className="font-black text-sm text-slate-900">{req.name}</h4>
+                        <p className="text-[10px] text-slate-400 uppercase font-bold tracking-widest">{req.type} • {req.duration}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-6">
+                      <div className="text-right">
+                        <p className="text-[10px] font-black text-slate-400 uppercase">Effective Date</p>
+                        <p className="text-xs font-bold text-slate-900">{req.date}</p>
+                      </div>
+                      <Badge variant={req.status === 'Approved' ? 'success' : 'warning'}>{req.status}</Badge>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {view === 'payroll' && (
+            <div className="space-y-6">
+              <div className="flex justify-between items-end">
+                <div>
+                  <h2 className="text-xl font-black text-slate-900 uppercase tracking-tighter">Payroll Management</h2>
+                  <p className="text-xs text-slate-500">Financial Year 2025-26 | Period: January</p>
+                </div>
+                <button className="bg-slate-900 text-white px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
+                  <CreditCard size={14}/> Run Payroll
+                </button>
+              </div>
+              <Card className="border-none shadow-sm overflow-hidden">
+                <table className="w-full text-left">
+                  <thead className="bg-slate-50 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                    <tr>
+                      <th className="px-8 py-4">Employee</th>
+                      <th className="px-8 py-4 text-right">Gross Salary</th>
+                      <th className="px-8 py-4 text-right">TDS/Tax</th>
+                      <th className="px-8 py-4 text-right">Net Payout</th>
+                      <th className="px-8 py-4">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-50">
+                    {payrollData.map(pay => (
+                      <tr key={pay.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="px-8 py-5 font-bold text-sm text-slate-900">{pay.name}</td>
+                        <td className="px-8 py-5 text-right text-xs text-slate-500 font-medium">{pay.base}</td>
+                        <td className="px-8 py-5 text-right text-xs text-rose-500 font-bold">{pay.tax}</td>
+                        <td className="px-8 py-5 text-right text-sm font-black text-slate-900">{pay.net}</td>
+                        <td className="px-8 py-5"><Badge variant={pay.status === 'Paid' ? 'success' : 'info'}>{pay.status}</Badge></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Card>
+            </div>
+          )}
+
+          {view === 'performance' && (
+            <div className="space-y-6">
+              <div className="flex justify-between items-center">
+                <h2 className="text-xl font-black text-slate-900 uppercase tracking-tighter">Career Growth</h2>
+                {isGenerating ? (
+                  <button onClick={cancelGeneration} className="bg-rose-500 text-white px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg shadow-rose-100"><XCircle size={14}/> Stop AI</button>
+                ) : (
+                  <button onClick={generateGrowthPlan} className="bg-slate-900 text-white px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg shadow-slate-200"><Sparkles size={14}/> Generate AI Plan</button>
+                )}
+              </div>
+              <Card className={`p-8 border-none shadow-sm transition-all ${isGenerating ? 'ring-2 ring-indigo-500 ring-offset-2' : ''}`}>
+                <h3 className="font-black text-[10px] uppercase tracking-widest text-indigo-600 mb-6 flex items-center gap-2">
+                  {isGenerating ? <Loader2 className="animate-spin" size={12}/> : <BrainCircuit size={12}/>}
+                  Smart HR Guidance
+                </h3>
+                <div className="text-xs leading-loose text-slate-600 whitespace-pre-wrap">
+                  {aiInsight || (isGenerating ? "Analyzing local market trends..." : "Get personalized career advice tailored for the Indian tech ecosystem.")}
+                </div>
+              </Card>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
